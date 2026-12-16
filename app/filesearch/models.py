@@ -1,34 +1,71 @@
-# app/filesearch/models.py
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
 from sqlalchemy import Column, DateTime, Float, Integer, String
-from sqlalchemy.sql import func
 
 from app.database import Base
 
 
-class IndexedFile(Base):
-    """Representa uma imagem indexada no filesystem, com metadados EXIF opcionais."""
+def _utcnow() -> datetime:
+    return datetime.now(timezone.utc)
 
-    __tablename__ = "indexed_files"
 
-    # --- Identidade / filesystem ---
+class IndexedImage(Base):
+    __tablename__ = "indexed_images"
+
     id = Column(Integer, primary_key=True, index=True)
-    path = Column(String, unique=True, index=True, nullable=False)
-    filename = Column(String, index=True, nullable=False)
-    extension = Column(String(10), index=True, nullable=False)
-    size_bytes = Column(Integer, nullable=False)
-    mtime = Column(Float, nullable=False)  # epoch (pathlib st_mtime)
-    sha256 = Column(String(64), nullable=True)  # preenchido na Etapa 4
-    indexed_at = Column(
-        DateTime(timezone=True), server_default=func.now(), nullable=False
-    )
+    file_path = Column(String(1024), unique=True, index=True, nullable=False)
+    file_name = Column(String(255), index=True, nullable=False)
+    sha256 = Column(String(64), index=True, nullable=False, default="")
+    file_size = Column(Integer, default=0, nullable=False)
+    mtime = Column(Float, nullable=True)
 
-    # --- EXIF (opcional; NULL = imagem sem EXIF ou campo ausente) ---
-    camera_make = Column(String, index=True, nullable=True)
-    camera_model = Column(String, index=True, nullable=True)
-    taken_at = Column(DateTime(timezone=True), index=True, nullable=True)
-    gps_lat = Column(Float, nullable=True)
-    gps_lon = Column(Float, nullable=True)
-    orientation = Column(Integer, nullable=True)
+    width = Column(Integer, nullable=True)
+    height = Column(Integer, nullable=True)
+    camera_make = Column(String(120), index=True, nullable=True)
+    camera_model = Column(String(120), index=True, nullable=True)
+    date_taken = Column(String(64), index=True, nullable=True)
 
-    def __repr__(self) -> str:  # ajuda no debug interativo do PyCharm
-        return f"<IndexedFile id={self.id} path={self.path!r}>"
+    latitude = Column(Float, nullable=True)
+    longitude = Column(Float, nullable=True)
+
+    indexed_at = Column(DateTime(timezone=True), default=_utcnow, nullable=False)
+
+    def __init__(self, **kwargs: Any) -> None:
+        if "path" in kwargs and "file_path" not in kwargs:
+            kwargs["file_path"] = kwargs.pop("path")
+        if "filename" in kwargs and "file_name" not in kwargs:
+            kwargs["file_name"] = kwargs.pop("filename")
+        if "size_bytes" in kwargs and "file_size" not in kwargs:
+            kwargs["file_size"] = kwargs.pop("size_bytes")
+        if "taken_at" in kwargs and "date_taken" not in kwargs:
+            taken = kwargs.pop("taken_at")
+            kwargs["date_taken"] = taken.isoformat() if isinstance(taken, datetime) else taken
+        kwargs.pop("extension", None)
+        kwargs.setdefault("sha256", "")
+        super().__init__(**kwargs)
+
+    @property
+    def path(self) -> str:
+        return str(self.file_path or "")
+
+    @property
+    def filename(self) -> str:
+        return str(self.file_name or "")
+
+    @property
+    def size_bytes(self) -> int:
+        return int(self.file_size or 0)
+
+    @property
+    def extension(self) -> str:
+        return Path(str(self.file_name or "")).suffix.lower()
+
+    @property
+    def taken_at(self) -> str | None:
+        return str(self.date_taken) if self.date_taken is not None else None
+
+
+# Alias de retrocompatibilidade para os testes unitários anteriores
+IndexedFile = IndexedImage

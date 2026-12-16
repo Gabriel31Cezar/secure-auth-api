@@ -1,97 +1,181 @@
-# app/filesearch/services/indexer.py
 import hashlib
+from datetime import datetime, timezone
 from pathlib import Path
+from typing import Any, Optional
 
+from PIL import ExifTags, Image, UnidentifiedImageError
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from app.filesearch.fs_scanner import scan_directory
-from app.filesearch.exif_extractor import extract_exif
-from app.filesearch.models import IndexedFile
+from app.filesearch.models import IndexedImage
+
+SUPPORTED_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".tiff", ".tif", ".bmp", ".gif"}
 
 
-def calculate_sha256(file_path: Path, chunk_size: int = 8192) -> str:
-    """Calcula o hash SHA-256 de um arquivo em blocos para economizar memória."""
-    sha256_hash = hashlib.sha256()
+def compute_sha256(file_path: Path | str) -> str:
+    path = Path(file_path)
+    hasher = hashlib.sha256()
+    with path.open("rb") as f:
+        for chunk in iter(lambda: f.read(65536), b""):
+            hasher.update(chunk)
+    return hasher.hexdigest()
+
+
+def _convert_gps_to_degrees(value: Any) -> Optional[float]:
     try:
-        with open(file_path, "rb") as f:
-            for chunk in iter(lambda: f.read(chunk_size), b""):
-                sha256_hash.update(chunk)
-        return sha256_hash.hexdigest()
-    except (OSError, IOError):
-        return ""
+        d = float(value[0])
+        m = float(value[1])
+        s = float(value[2])
+        return round(d + (m / 60.0) + (s / 3600.0), 6)
+    except (TypeError, ValueError, IndexError, ZeroDivisionError):
+        return None
 
 
-class FileIndexer:
+def extract_image_metadata(file_path: Path) -> dict[str, Any]:
+    metadata: dict[str, Any] = {
+        "width": None,
+        "height": None,
+        "camera_make": None,
+        "camera_model": None,
+        "date_taken": None,
+        "latitude": None,
+        "longitude": None,
+    }
+
+    try:
+        with Image.open(file_path) as img:
+            metadata["width"], metadata["height"] = img.size
+            exif_raw = img.getexif()
+            if not exif_raw:
+                return metadata
+
+            exif_data: dict[str, Any] = {}
+            for tag_id, val in exif_raw.items():
+                tag_name = ExifTags.TAGS.get(tag_id, str(tag_id))
+                exif_data[tag_name] = val
+
+            make = exif_data.get("Make")
+            model = exif_data.get("Model")
+            date_taken = exif_data.get("DateTimeOriginal") or exif_data.get("DateTime")
+
+            if isinstance(make, str):
+                metadata["camera_make"] = make.strip("\x00 ").strip() or None
+            if isinstance(model, str):
+                metadata["camera_model"] = model.strip("\x00 ").strip() or None
+            if isinstance(date_taken, str):
+                metadata["date_taken"] = date_taken.strip("\x00 ").strip() or None
+
+            gps_info_raw = exif_raw.get_ifd(0x8825) if hasattr(exif_raw, "get_ifd") else None
+            if gps_info_raw:
+                gps_data = {
+                    ExifTags.GPSTAGS.get(k, str(k)): v for k, v in gps_info_raw.items()
+                }
+                lat = _convert_gps_to_degrees(gps_data.get("GPSLatitude"))
+                lon = _convert_gps_to_degrees(gps_data.get("GPSLongitude"))
+                lat_ref = gps_data.get("GPSLatitudeRef")
+                lon_ref = gps_data.get("GPSLongitudeRef")
+
+                if lat is not None:
+                    metadata["latitude"] = -lat if lat_ref == "S" else lat
+                if lon is not None:
+                    metadata["longitude"] = -lon if lon_ref == "W" else lon
+    except (UnidentifiedImageError, OSError):
+        pass
+
+    return metadata
+
+
+class ImageIndexer:
     def __init__(self, db: Session):
         self.db = db
 
-    def _upsert_file(self, file_path: Path, root_path: Path) -> bool:
-        """
-        Processa um único arquivo e insere/atualiza no banco.
-        Retorna True se houve alteração real, False se pulou.
-        """
-        try:
-            stat = file_path.stat()
-            current_mtime = stat.st_mtime
-            current_size = stat.st_size
-        except OSError:
-            # Arquivo deletado ou sem permissão entre a varredura e o processamento
-            return False
+    def scan_directory(self, directory: str | Path) -> dict[str, Any]:
+        root = Path(directory).expanduser().resolve()
+        if not root.exists() or not root.is_dir():
+            return {"indexed": 0, "updated": 0, "skipped": 0, "errors": 0, "directory": str(root)}
 
-        # Busca no banco se o arquivo já foi indexado
-        db_file = self.db.query(IndexedFile).filter(IndexedFile.path == str(file_path)).first()
+        indexed_count = 0
+        updated_count = 0
+        skipped_count = 0
+        error_count = 0
 
-        # Se o arquivo já existe no banco e não mudou de tamanho nem data, ignoramos (economia de I/O)
-        if db_file and db_file.mtime == current_mtime and db_file.size_bytes == current_size:
-            return False
+        for path in root.rglob("*"):
+            if not path.is_file() or path.suffix.lower() not in SUPPORTED_EXTENSIONS:
+                continue
 
-        # Extração de metadados (EXIF e Hash)
-        exif_data = extract_exif(file_path)
-        new_hash = calculate_sha256(file_path)
+            try:
+                resolved_str = str(path.resolve())
+                stat = path.stat()
+                file_size = stat.st_size
+                file_mtime = stat.st_mtime
 
-        if not db_file:
-            # Inserção de novo registro
-            db_file = IndexedFile(path=str(file_path))
-            self.db.add(db_file)
+                existing = (
+                    self.db.query(IndexedImage)
+                    .filter(IndexedImage.file_path == resolved_str)
+                    .first()
+                )
 
-        # Atualização de dados básicos
-        db_file.filename = file_path.name
-        db_file.extension = file_path.suffix.lower()
-        db_file.size_bytes = current_size
-        db_file.mtime = current_mtime
-        db_file.sha256 = new_hash
+                if existing and existing.mtime == file_mtime and existing.file_size == file_size:
+                    skipped_count += 1
+                    continue
 
-        # Atualização de dados EXIF (valores podem ser None se não houver EXIF)
-        db_file.camera_make = exif_data.get("camera_make")
-        db_file.camera_model = exif_data.get("camera_model")
-        db_file.taken_at = exif_data.get("taken_at")
-        db_file.gps_lat = exif_data.get("gps_lat")
-        db_file.gps_lon = exif_data.get("gps_lon")
-        db_file.orientation = exif_data.get("orientation")
+                sha256 = compute_sha256(path)
+                meta = extract_image_metadata(path)
 
-        return True
+                if existing:
+                    existing.file_name = path.name
+                    existing.sha256 = sha256
+                    existing.file_size = file_size
+                    existing.mtime = file_mtime
+                    existing.width = meta["width"]
+                    existing.height = meta["height"]
+                    existing.camera_make = meta["camera_make"]
+                    existing.camera_model = meta["camera_model"]
+                    existing.date_taken = meta["date_taken"]
+                    existing.latitude = meta["latitude"]
+                    existing.longitude = meta["longitude"]
+                    existing.indexed_at = datetime.now(timezone.utc)
+                    updated_count += 1
+                else:
+                    record = IndexedImage(
+                        file_path=resolved_str,
+                        file_name=path.name,
+                        sha256=sha256,
+                        file_size=file_size,
+                        mtime=file_mtime,
+                        width=meta["width"],
+                        height=meta["height"],
+                        camera_make=meta["camera_make"],
+                        camera_model=meta["camera_model"],
+                        date_taken=meta["date_taken"],
+                        latitude=meta["latitude"],
+                        longitude=meta["longitude"],
+                    )
+                    self.db.add(record)
+                    indexed_count += 1
 
-    def index_directory(self, root_path: str | Path, commit_every: int = 50) -> int:
-        """
-        Varre o diretório e indexa todas as imagens.
-        Retorna a quantidade de arquivos novos ou alterados salvos no banco.
-        """
-        root = Path(root_path).resolve()
-        processed_count = 0
-        changed_count = 0
+                self.db.commit()
+            except (SQLAlchemyError, OSError, ValueError):
+                self.db.rollback()
+                error_count += 1
 
-        # O scanner retorna um generator (não estoura a memória)
-        for file_path in scan_directory(root):
-            processed_count += 1
-            has_changes = self._upsert_file(file_path, root)
+        return {
+            "indexed": indexed_count,
+            "updated": updated_count,
+            "skipped": skipped_count,
+            "errors": error_count,
+            "directory": str(root),
+        }
 
-            if has_changes:
-                changed_count += 1
-                # Faz commit em lote (a cada 50 arquivos) para não travar o banco
-                if changed_count % commit_every == 0:
-                    self.db.commit()
+    def index_directory(self, directory: str | Path) -> int:
+        summary = self.scan_directory(directory)
+        return int(summary["indexed"]) + int(summary["updated"])
 
-        # Commit final do que sobrou
-        self.db.commit()
-        print(f"[Indexer] Varredura concluída. {processed_count} imagens verificadas, {changed_count} salvas/atualizadas.")
-        return changed_count
+
+def index_directory(db: Session, directory: str | Path) -> int:
+    return ImageIndexer(db).index_directory(directory)
+
+
+# Aliases de retrocompatibilidade para os testes unitários anteriores
+calculate_sha256 = compute_sha256
+FileIndexer = ImageIndexer

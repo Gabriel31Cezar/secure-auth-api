@@ -221,3 +221,5 @@ __marimo__/
 .idea/
 *.db
 .env
+typings/
+img*.png

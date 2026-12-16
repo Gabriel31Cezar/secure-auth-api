@@ -1,41 +1,61 @@
-# app/main.py (Trecho atualizado)
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from app.database import engine, Base
-from app.routers import auth, users, filesearch  # <-- Adicionado filesearch
-from app.filesearch import models as _filesearch_models  # noqa: F401
+from fastapi.responses import JSONResponse
+from slowapi.errors import RateLimitExceeded
+from slowapi.middleware import SlowAPIMiddleware
 
-Base.metadata.create_all(bind=engine)
+from app.config import settings
+from app.db_migrations import init_db
+from app.routers import auth, filesearch, users
+from app.security import limiter
+
+init_db()
 
 app = FastAPI(
-    title="Secure Auth & User Management API",
-    version="1.0.0"
+    title=settings.PROJECT_NAME,
+    description="API RESTful de Autenticação/Autorização (IAM) integrada a Motor de Indexação e Busca de Imagens EXIF/GPS.",
+    version=settings.PROJECT_VERSION,
 )
 
-origins = [
-    "http://127.0.0.1:5500",
-    "http://localhost:5500",
-    "http://127.0.0.1:3000",
-    "http://localhost:3000",
-    "http://127.0.0.1:63342",
-    "http://localhost:63342"
-]
 
-# Ignora a inspeção de tipos estritos do PyCharm/VS Code no middleware do FastAPI
+def rate_limit_exceeded_handler(_request: Request, exc: Exception) -> JSONResponse:
+    detail = getattr(exc, "detail", "Muitas requisições.")
+    return JSONResponse(
+        status_code=429,
+        content={"detail": f"Limite de requisições excedido: {detail}"},
+    )
+
+
+app.state.limiter = limiter
+app.add_exception_handler(RateLimitExceeded, rate_limit_exceeded_handler)
+
+# noinspection PyTypeChecker
+app.add_middleware(SlowAPIMiddleware)
+
 # noinspection PyTypeChecker
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=origins,
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    **{
+        "allow_origins": ["*"],
+        "allow_credentials": True,
+        "allow_methods": ["*"],
+        "allow_headers": ["*"],
+    },
 )
 
 app.include_router(auth.router)
 app.include_router(users.router)
-app.include_router(filesearch.router)  # <-- Adicionado filesearch.router
+app.include_router(filesearch.router)
 
 
-@app.get("/health")
-def health_check():
-    return {"status": "ok"}
+@app.get("/", tags=["Sistema"])
+def read_root() -> dict[str, str]:
+    return {
+        "message": "Secure Auth & Image Search API Operacional",
+        "version": settings.PROJECT_VERSION,
+    }
+
+
+@app.get("/health", tags=["Sistema"])
+def health_check() -> dict[str, str]:
+    return {"status": "healthy"}
