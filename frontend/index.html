@@ -3,87 +3,642 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Secure Auth API - Portal</title>
-  <link rel="stylesheet" href="css/style.css">
+  <title>Secure Auth &amp; Image Search Platform</title>
+  <script src="https://cdn.tailwindcss.com"></script>
 </head>
-<body>
-  <header class="topbar">
-    <div class="brand">
-      <h1>Secure Auth API</h1>
-      <span class="subtitle">Interface de teste de autenticação JWT</span>
-    </div>
-    <div class="topbar-actions">
-      <span id="api-status" class="status">
-        <span class="status-dot"></span>
-        <span class="status-text">Não verificado</span>
-      </span>
-      <button id="theme-toggle" type="button" class="btn btn-ghost">Modo escuro</button>
+<body class="bg-slate-950 text-slate-100 min-h-screen font-sans">
+
+  <!-- Barra Superior -->
+  <header class="bg-slate-900 border-b border-slate-800 sticky top-0 z-20">
+    <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-lg bg-indigo-600 flex items-center justify-center font-bold text-white shadow">
+          SA
+        </div>
+        <div>
+          <h1 class="text-base font-bold text-white leading-tight">Secure Auth &amp; EXIF Search</h1>
+          <p class="text-xs text-slate-400">IAM • RBAC • TOTP 2FA • Indexador de Imagens</p>
+        </div>
+      </div>
+
+      <div id="topbar-user" class="hidden flex items-center gap-3">
+        <span id="badge-role" class="px-2.5 py-1 rounded-full text-xs font-semibold uppercase bg-indigo-500/20 text-indigo-300 border border-indigo-500/30"></span>
+        <span id="topbar-username" class="text-sm font-medium text-slate-200"></span>
+        <button id="btn-logout" type="button" class="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-xs font-semibold text-white transition">
+          Sair
+        </button>
+      </div>
     </div>
   </header>
 
-  <main class="container">
-    <!-- Mensagens de alerta -->
-    <div id="alert" class="alert hidden" role="alert"></div>
+  <main class="max-w-7xl mx-auto px-4 py-6">
+    <!-- Alerta Global -->
+    <div id="global-alert" class="hidden mb-6 p-3.5 rounded-lg border text-sm font-medium"></div>
 
-    <!-- Cartão de autenticação -->
-    <section id="auth-card" class="card auth-card">
-      <div class="tabs" role="tablist">
-        <button id="tab-login" type="button" class="tab active" role="tab" aria-selected="true">Entrar</button>
-        <button id="tab-register" type="button" class="tab" role="tab" aria-selected="false">Criar conta</button>
+    <!-- TELA DE AUTENTICAÇÃO (LOGIN / CADASTRO) -->
+    <section id="auth-section" class="max-w-md mx-auto mt-8 bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-2xl">
+      <div class="flex border-b border-slate-800 mb-6">
+        <button id="tab-login" type="button" class="flex-1 py-2.5 text-sm font-semibold text-indigo-400 border-b-2 border-indigo-500">
+          Entrar
+        </button>
+        <button id="tab-register" type="button" class="flex-1 py-2.5 text-sm font-semibold text-slate-400 hover:text-slate-200">
+          Criar Conta
+        </button>
       </div>
 
-      <!-- Formulário de login -->
-      <form id="form-login" class="form" novalidate>
-        <div class="field">
-          <label for="login-username">Usuário ou e-mail</label>
-          <input type="text" id="login-username" name="login-username" required autocomplete="username">
-          <span id="err-login-username" class="field-error"></span>
+      <!-- Formulário de Login -->
+      <form id="form-login" class="space-y-4">
+        <div>
+          <label for="login-username" class="block text-xs font-medium text-slate-300 mb-1">Usuário ou E-mail</label>
+          <input id="login-username" name="login-username" type="text" required placeholder="ex: admin"
+                 class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-sm text-white focus:border-indigo-500 outline-none">
         </div>
-        <div class="field">
-          <label for="login-password">Senha</label>
-          <input type="password" id="login-password" name="login-password" required autocomplete="current-password">
-          <span id="err-login-password" class="field-error"></span>
+        <div>
+          <label for="login-password" class="block text-xs font-medium text-slate-300 mb-1">Senha</label>
+          <input id="login-password" name="login-password" type="password" required placeholder="••••••••"
+                 class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-sm text-white focus:border-indigo-500 outline-none">
         </div>
-        <button type="submit" class="btn btn-primary btn-block">Entrar</button>
+        <div>
+          <label for="login-2fa" class="block text-xs font-medium text-slate-300 mb-1">Código 2FA (opcional, se ativado)</label>
+          <input id="login-2fa" name="login-2fa" type="text" inputmode="numeric" maxlength="6" placeholder="000000"
+                 class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-sm text-white focus:border-indigo-500 outline-none tracking-widest">
+        </div>
+        <button type="submit" class="w-full py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-sm font-semibold text-white transition">
+          Entrar no Painel
+        </button>
       </form>
 
-      <!-- Formulário de registro -->
-      <form id="form-register" class="form hidden" novalidate>
-        <div class="field">
-          <label for="reg-username">Usuário</label>
-          <input type="text" id="reg-username" name="reg-username" required autocomplete="username">
-          <span id="err-reg-username" class="field-error"></span>
+      <!-- Formulário de Cadastro -->
+      <form id="form-register" class="space-y-4 hidden">
+        <div>
+          <label for="reg-email" class="block text-xs font-medium text-slate-300 mb-1">E-mail</label>
+          <input id="reg-email" name="reg-email" type="email" required placeholder="voce@exemplo.com"
+                 class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-sm text-white focus:border-emerald-500 outline-none">
         </div>
-        <div class="field">
-          <label for="reg-email">E-mail</label>
-          <input type="email" id="reg-email" name="reg-email" required autocomplete="email">
-          <span id="err-reg-email" class="field-error"></span>
+        <div>
+          <label for="reg-username" class="block text-xs font-medium text-slate-300 mb-1">Usuário</label>
+          <input id="reg-username" name="reg-username" type="text" required placeholder="meu_usuario"
+                 class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-sm text-white focus:border-emerald-500 outline-none">
         </div>
-        <div class="field">
-          <label for="reg-password">Senha</label>
-          <input type="password" id="reg-password" name="reg-password" required autocomplete="new-password">
-          <span id="err-reg-password" class="field-error"></span>
+        <div>
+          <label for="reg-password" class="block text-xs font-medium text-slate-300 mb-1">Senha Forte</label>
+          <input id="reg-password" name="reg-password" type="password" required placeholder="Mín. 8 chars, maiúscula, número e símbolo"
+                 class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-sm text-white focus:border-emerald-500 outline-none">
         </div>
-        <button type="submit" class="btn btn-primary btn-block">Criar conta</button>
+        <button type="submit" class="w-full py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-sm font-semibold text-white transition">
+          Criar Conta
+        </button>
       </form>
     </section>
 
-    <!-- Painel do usuário autenticado (ainda sem dados reais) -->
-    <section id="user-panel" class="card user-panel hidden">
-      <h2>Usuário autenticado</h2>
-      <dl class="user-data">
-        <dt>Usuário</dt>
-        <dd id="user-username">-</dd>
-        <dt>E-mail</dt>
-        <dd id="user-email">-</dd>
-      </dl>
-      <h3>Token JWT ativo</h3>
-      <pre id="user-token" class="token-box">-</pre>
-      <button id="logout-btn" type="button" class="btn btn-danger">Sair</button>
+    <!-- DASHBOARD PRINCIPAL (VISÍVEL APÓS LOGIN) -->
+    <section id="dashboard-section" class="hidden space-y-6">
+
+      <!-- Navegação do Dashboard -->
+      <nav class="flex flex-wrap gap-2 border-b border-slate-800 pb-3">
+        <button id="nav-search" type="button" class="px-4 py-2 rounded-lg text-sm font-semibold bg-indigo-600 text-white">
+          Busca &amp; Imagens
+        </button>
+        <button id="nav-duplicates" type="button" class="px-4 py-2 rounded-lg text-sm font-semibold bg-slate-800 text-slate-300 hover:bg-slate-700">
+          Duplicatas SHA-256
+        </button>
+        <button id="nav-security" type="button" class="px-4 py-2 rounded-lg text-sm font-semibold bg-slate-800 text-slate-300 hover:bg-slate-700">
+          Perfil &amp; 2FA
+        </button>
+        <button id="nav-audit" type="button" class="hidden px-4 py-2 rounded-lg text-sm font-semibold bg-slate-800 text-slate-300 hover:bg-slate-700">
+          Auditoria (Admin)
+        </button>
+      </nav>
+
+      <!-- Cartões de Estatísticas -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
+          <p class="text-xs text-slate-400">Imagens Indexadas</p>
+          <p id="stat-total" class="text-2xl font-bold text-white mt-1">0</p>
+        </div>
+        <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
+          <p class="text-xs text-slate-400">Espaço Total</p>
+          <p id="stat-size" class="text-2xl font-bold text-indigo-400 mt-1">0 MB</p>
+        </div>
+        <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
+          <p class="text-xs text-slate-400">Grupos Duplicados</p>
+          <p id="stat-dup-groups" class="text-2xl font-bold text-amber-400 mt-1">0</p>
+        </div>
+        <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
+          <p class="text-xs text-slate-400">Arquivos Duplicados</p>
+          <p id="stat-dup-files" class="text-2xl font-bold text-rose-400 mt-1">0</p>
+        </div>
+      </div>
+
+      <!-- Painel: Busca & Varredura Sandbox -->
+      <div id="panel-search" class="space-y-5">
+        <!-- Varredura Sandbox (Admin) -->
+        <div id="scan-card" class="hidden bg-slate-900 border border-slate-800 rounded-xl p-4">
+          <h2 class="text-sm font-semibold text-white mb-2">Indexar Diretório (Sandbox Admin)</h2>
+          <form id="form-scan" class="flex flex-wrap gap-3">
+            <label for="scan-dir" class="sr-only">Diretório relativo</label>
+            <input id="scan-dir" name="scan-dir" type="text" value="." placeholder="Diretório relativo à sandbox (ex: .)"
+                   class="flex-1 min-w-[200px] px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-sm text-white outline-none focus:border-indigo-500">
+            <button type="submit" class="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-sm font-semibold text-white transition">
+              Iniciar Varredura
+            </button>
+          </form>
+        </div>
+
+        <!-- Filtros de Busca -->
+        <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
+          <form id="form-search" class="grid grid-cols-1 md:grid-cols-4 gap-3">
+            <div>
+              <label for="search-query" class="block text-xs text-slate-400 mb-1">Texto / Nome</label>
+              <input id="search-query" name="search-query" type="text" placeholder="ex: praia, img"
+                     class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-sm text-white outline-none focus:border-indigo-500">
+            </div>
+            <div>
+              <label for="search-camera" class="block text-xs text-slate-400 mb-1">Câmera</label>
+              <input id="search-camera" name="search-camera" type="text" placeholder="ex: Canon, Nikon"
+                     class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-sm text-white outline-none focus:border-indigo-500">
+            </div>
+            <div>
+              <label for="search-gps" class="block text-xs text-slate-400 mb-1">Filtro GPS</label>
+              <select id="search-gps" name="search-gps"
+                      class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-sm text-white outline-none focus:border-indigo-500">
+                <option value="">Todas</option>
+                <option value="true">Com GPS</option>
+                <option value="false">Sem GPS</option>
+              </select>
+            </div>
+            <div class="flex items-end">
+              <button type="submit" class="w-full py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-sm font-semibold text-white transition">
+                Buscar Imagens
+              </button>
+            </div>
+          </form>
+        </div>
+
+        <!-- Resultados da Galeria -->
+        <div id="search-results" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+      </div>
+
+      <!-- Painel: Duplicatas -->
+      <div id="panel-duplicates" class="hidden space-y-4">
+        <div class="flex items-center justify-between">
+          <h2 class="text-base font-bold text-white">Grupos de Arquivos Duplicados (SHA-256)</h2>
+          <button id="btn-refresh-dups" type="button" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-white">
+            Atualizar
+          </button>
+        </div>
+        <div id="duplicates-list" class="space-y-3"></div>
+      </div>
+
+      <!-- Painel: Perfil & 2FA -->
+      <div id="panel-security" class="hidden grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div class="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-3">
+          <h2 class="text-base font-bold text-white border-b border-slate-800 pb-2">Dados da Conta</h2>
+          <p class="text-sm text-slate-300"><strong class="text-slate-400">ID:</strong> <span id="prof-id"></span></p>
+          <p class="text-sm text-slate-300"><strong class="text-slate-400">Usuário:</strong> <span id="prof-username"></span></p>
+          <p class="text-sm text-slate-300"><strong class="text-slate-400">E-mail:</strong> <span id="prof-email"></span></p>
+          <p class="text-sm text-slate-300"><strong class="text-slate-400">Perfil (RBAC):</strong> <span id="prof-role" class="uppercase font-semibold text-indigo-400"></span></p>
+          <p class="text-sm text-slate-300"><strong class="text-slate-400">2FA TOTP:</strong> <span id="prof-2fa" class="font-semibold"></span></p>
+        </div>
+
+        <div class="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-4">
+          <h2 class="text-base font-bold text-white border-b border-slate-800 pb-2">Autenticação em 2 Fatores (TOTP)</h2>
+          <button id="btn-setup-2fa" type="button" class="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-sm font-semibold text-white transition">
+            Gerar QR Code 2FA
+          </button>
+
+          <div id="twofa-setup-area" class="hidden space-y-3 pt-2">
+            <img id="twofa-qr-img" src="" alt="QR Code 2FA" class="w-44 h-44 bg-white p-2 rounded-lg">
+            <p class="text-xs text-slate-400">Segredo manual: <code id="twofa-secret" class="text-indigo-300 select-all"></code></p>
+            <form id="form-verify-2fa" class="flex gap-2">
+              <label for="verify-2fa-code" class="sr-only">Código 2FA</label>
+              <input id="verify-2fa-code" name="verify-2fa-code" type="text" required maxlength="6" placeholder="Código 6 dígitos"
+                     class="flex-1 px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-sm text-white outline-none focus:border-emerald-500">
+              <button type="submit" class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-sm font-semibold text-white">
+                Ativar
+              </button>
+            </form>
+          </div>
+        </div>
+      </div>
+
+      <!-- Painel: Auditoria (Admin) -->
+      <div id="panel-audit" class="hidden bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-4">
+        <div class="flex items-center justify-between">
+          <h2 class="text-base font-bold text-white">Logs de Auditoria de Segurança</h2>
+          <button id="btn-refresh-audit" type="button" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-white">
+            Atualizar Logs
+          </button>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs text-slate-300">
+            <thead class="text-slate-400 border-b border-slate-800 uppercase">
+              <tr>
+                <th class="py-2 pr-3">Data/Hora</th>
+                <th class="py-2 pr-3">Evento</th>
+                <th class="py-2 pr-3">Usuário ID</th>
+                <th class="py-2 pr-3">IP</th>
+                <th class="py-2">Detalhes</th>
+              </tr>
+            </thead>
+            <tbody id="audit-tbody" class="divide-y divide-slate-800"></tbody>
+          </table>
+        </div>
+      </div>
     </section>
   </main>
 
-  <script src="js/theme.js"></script>
-  <script src="js/auth-forms.js"></script>
+  <script>
+    const API_URL = "http://127.0.0.1:8000";
+    let currentUser = null;
+
+    function showAlert(msg, type = "error") {
+      const el = document.getElementById("global-alert");
+      el.classList.remove("hidden", "bg-rose-500/15", "border-rose-500/40", "text-rose-300", "bg-emerald-500/15", "border-emerald-500/40", "text-emerald-300", "bg-amber-500/15", "border-amber-500/40", "text-amber-300");
+      if (type === "success") {
+        el.classList.add("bg-emerald-500/15", "border-emerald-500/40", "text-emerald-300");
+      } else if (type === "info") {
+        el.classList.add("bg-amber-500/15", "border-amber-500/40", "text-amber-300");
+      } else {
+        el.classList.add("bg-rose-500/15", "border-rose-500/40", "text-rose-300");
+      }
+      el.textContent = msg;
+    }
+
+    function clearAlert() {
+      document.getElementById("global-alert").classList.add("hidden");
+    }
+
+    function switchAuthTab(tab) {
+      clearAlert();
+      const loginForm = document.getElementById("form-login");
+      const regForm = document.getElementById("form-register");
+      const loginTab = document.getElementById("tab-login");
+      const regTab = document.getElementById("tab-register");
+
+      if (tab === "login") {
+        loginForm.classList.remove("hidden");
+        regForm.classList.add("hidden");
+        loginTab.className = "flex-1 py-2.5 text-sm font-semibold text-indigo-400 border-b-2 border-indigo-500";
+        regTab.className = "flex-1 py-2.5 text-sm font-semibold text-slate-400 hover:text-slate-200";
+      } else {
+        regForm.classList.remove("hidden");
+        loginForm.classList.add("hidden");
+        regTab.className = "flex-1 py-2.5 text-sm font-semibold text-emerald-400 border-b-2 border-emerald-500";
+        loginTab.className = "flex-1 py-2.5 text-sm font-semibold text-slate-400 hover:text-slate-200";
+      }
+    }
+
+    function switchPanel(panel) {
+      const panels = ["search", "duplicates", "security", "audit"];
+      panels.forEach((p) => {
+        document.getElementById(`panel-${p}`).classList.toggle("hidden", p !== panel);
+        const btn = document.getElementById(`nav-${p}`);
+        if (btn) {
+          btn.className = p === panel
+            ? "px-4 py-2 rounded-lg text-sm font-semibold bg-indigo-600 text-white"
+            : "px-4 py-2 rounded-lg text-sm font-semibold bg-slate-800 text-slate-300 hover:bg-slate-700";
+          if (p === "audit" && (!currentUser || currentUser.role !== "admin")) {
+            btn.classList.add("hidden");
+          }
+        }
+      });
+      if (panel === "duplicates") loadDuplicates();
+      if (panel === "audit") loadAuditLogs();
+    }
+
+    async function tryRefreshToken() {
+      const refresh = localStorage.getItem("refresh_token");
+      if (!refresh) return false;
+      const res = await fetch(`${API_URL}/auth/refresh`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ refresh_token: refresh }),
+      });
+      if (!res.ok) return false;
+      const data = await res.json();
+      localStorage.setItem("access_token", data.access_token);
+      if (data.refresh_token) localStorage.setItem("refresh_token", data.refresh_token);
+      return true;
+    }
+
+    async function apiFetch(path, options = {}, retry = true) {
+      const token = localStorage.getItem("access_token");
+      const headers = { ...(options.headers || {}) };
+      if (token) headers["Authorization"] = `Bearer ${token}`;
+
+      const res = await fetch(`${API_URL}${path}`, { ...options, headers });
+      if (res.status === 401 && retry) {
+        const refreshed = await tryRefreshToken();
+        if (refreshed) return apiFetch(path, options, false);
+        clearSession();
+      }
+      return res;
+    }
+
+    function clearSession() {
+      localStorage.removeItem("access_token");
+      localStorage.removeItem("refresh_token");
+      currentUser = null;
+      document.getElementById("auth-section").classList.remove("hidden");
+      document.getElementById("dashboard-section").classList.add("hidden");
+      document.getElementById("topbar-user").classList.add("hidden");
+    }
+
+    async function handleRegister(event) {
+      event.preventDefault();
+      clearAlert();
+      const email = document.getElementById("reg-email").value.trim();
+      const username = document.getElementById("reg-username").value.trim();
+      const password = document.getElementById("reg-password").value;
+
+      try {
+        const res = await fetch(`${API_URL}/auth/register`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email, username, password }),
+        });
+        const data = await res.json();
+        if (res.ok) {
+          showAlert("Conta criada com sucesso! Agora faça login.", "success");
+          switchAuthTab("login");
+        } else {
+          const detail = Array.isArray(data.detail) ? data.detail.map((d) => d.msg).join(" | ") : data.detail;
+          showAlert(detail || "Não foi possível criar a conta.");
+        }
+      } catch {
+        showAlert("Erro de conexão com a API. Verifique se o Uvicorn está ativo.");
+      }
+    }
+
+    async function handleLogin(event) {
+      event.preventDefault();
+      clearAlert();
+      const username = document.getElementById("login-username").value.trim();
+      const password = document.getElementById("login-password").value;
+      const totpCode = document.getElementById("login-2fa").value.trim();
+
+      const body = new URLSearchParams();
+      body.append("username", username);
+      body.append("password", password);
+
+      const headers = { "Content-Type": "application/x-www-form-urlencoded" };
+      if (totpCode) headers["X-TOTP-Code"] = totpCode;
+
+      try {
+        const res = await fetch(`${API_URL}/auth/login`, {
+          method: "POST",
+          headers,
+          body,
+        });
+        const data = await res.json();
+        if (res.ok) {
+          localStorage.setItem("access_token", data.access_token);
+          if (data.refresh_token) localStorage.setItem("refresh_token", data.refresh_token);
+          await initDashboard();
+        } else {
+          showAlert(data.detail || "Credenciais inválidas.");
+        }
+      } catch {
+        showAlert("Erro de conexão com a API. Verifique se o Uvicorn está ativo.");
+      }
+    }
+
+    async function handleLogout() {
+      try {
+        await apiFetch("/auth/logout", { method: "POST" }, false);
+      } catch {
+        // Ignora erro de rede ao encerrar sessão local
+      }
+      clearSession();
+      showAlert("Sessão encerrada com segurança.", "info");
+    }
+
+    async function initDashboard() {
+      const token = localStorage.getItem("access_token");
+      if (!token) return;
+
+      const res = await apiFetch("/users/me");
+      if (!res.ok) {
+        clearSession();
+        return;
+      }
+
+      currentUser = await res.json();
+      document.getElementById("auth-section").classList.add("hidden");
+      document.getElementById("dashboard-section").classList.remove("hidden");
+      document.getElementById("topbar-user").classList.remove("hidden");
+
+      const role = currentUser.role || "user";
+      document.getElementById("badge-role").textContent = role;
+      document.getElementById("topbar-username").textContent = currentUser.username;
+
+      document.getElementById("prof-id").textContent = currentUser.id;
+      document.getElementById("prof-username").textContent = currentUser.username;
+      document.getElementById("prof-email").textContent = currentUser.email;
+      document.getElementById("prof-role").textContent = role;
+      document.getElementById("prof-2fa").textContent = currentUser.is_2fa_enabled ? "Ativado" : "Desativado";
+      document.getElementById("prof-2fa").className = currentUser.is_2fa_enabled ? "font-semibold text-emerald-400" : "font-semibold text-amber-400";
+
+      const isAdmin = role === "admin";
+      document.getElementById("scan-card").classList.toggle("hidden", !isAdmin);
+      document.getElementById("nav-audit").classList.toggle("hidden", !isAdmin);
+
+      switchPanel("search");
+      await Promise.all([loadStats(), loadSearch()]);
+    }
+
+    async function loadStats() {
+      const res = await apiFetch("/filesearch/stats");
+      if (!res.ok) return;
+      const stats = await res.json();
+      document.getElementById("stat-total").textContent = stats.total_images ?? 0;
+      document.getElementById("stat-size").textContent = `${stats.total_size_mb ?? 0} MB`;
+      document.getElementById("stat-dup-groups").textContent = stats.duplicate_groups ?? 0;
+      document.getElementById("stat-dup-files").textContent = stats.duplicate_files ?? 0;
+    }
+
+    async function handleScan(event) {
+      event.preventDefault();
+      const directory = document.getElementById("scan-dir").value.trim() || ".";
+      const res = await apiFetch("/filesearch/scan", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ directory }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        showAlert("Varredura iniciada em segundo plano!", "success");
+        setTimeout(() => {
+          loadStats();
+          loadSearch();
+        }, 1200);
+      } else {
+        showAlert(data.detail || "Não foi possível iniciar a varredura.");
+      }
+    }
+
+    async function loadSearch(event = null) {
+      if (event) event.preventDefault();
+      const params = new URLSearchParams();
+      const q = document.getElementById("search-query").value.trim();
+      const cam = document.getElementById("search-camera").value.trim();
+      const gps = document.getElementById("search-gps").value;
+      if (q) params.append("query", q);
+      if (cam) params.append("camera", cam);
+      if (gps) params.append("has_gps", gps);
+
+      const res = await apiFetch(`/filesearch/search?${params.toString()}`);
+      const container = document.getElementById("search-results");
+      container.innerHTML = "";
+      if (!res.ok) {
+        container.innerHTML = `<p class="text-sm text-rose-400 col-span-full">Erro ao carregar resultados.</p>`;
+        return;
+      }
+
+      const items = await res.json();
+      if (!Array.isArray(items) || items.length === 0) {
+        container.innerHTML = `<p class="text-sm text-slate-400 col-span-full">Nenhuma imagem encontrada.</p>`;
+        return;
+      }
+
+      const token = localStorage.getItem("access_token") || "";
+      items.forEach((img) => {
+        const card = document.createElement("div");
+        card.className = "bg-slate-900 border border-slate-800 rounded-xl overflow-hidden";
+
+        const imgEl = document.createElement("img");
+        imgEl.alt = img.file_name || "Imagem indexada";
+        imgEl.className = "w-full h-40 object-cover bg-slate-950";
+        fetch(`${API_URL}/filesearch/thumbnail/${img.id}`, {
+          headers: { Authorization: `Bearer ${token}` },
+        })
+          .then((r) => (r.ok ? r.blob() : null))
+          .then((blob) => {
+            if (blob) imgEl.src = URL.createObjectURL(blob);
+          })
+          .catch(() => {});
+
+        const body = document.createElement("div");
+        body.className = "p-3 space-y-1 text-xs";
+        const sizeKb = img.file_size ? `${Math.round(img.file_size / 1024)} KB` : "-";
+        const camera = [img.camera_make, img.camera_model].filter(Boolean).join(" ") || "Sem EXIF";
+        const gpsText = img.latitude !== null && img.longitude !== null
+          ? `${img.latitude}, ${img.longitude}`
+          : "Sem GPS";
+
+        body.innerHTML = `
+          <p class="font-semibold text-white truncate">${img.file_name || "Arquivo"}</p>
+          <p class="text-slate-400 truncate">${camera}</p>
+          <p class="text-slate-400">${sizeKb} • ${gpsText}</p>
+        `;
+
+        card.appendChild(imgEl);
+        card.appendChild(body);
+        container.appendChild(card);
+      });
+    }
+
+    async function loadDuplicates() {
+      const res = await apiFetch("/filesearch/duplicates");
+      const container = document.getElementById("duplicates-list");
+      container.innerHTML = "";
+      if (!res.ok) return;
+      const groups = await res.json();
+      if (!groups.length) {
+        container.innerHTML = `<p class="text-sm text-slate-400">Nenhuma duplicata detectada.</p>`;
+        return;
+      }
+      groups.forEach((g) => {
+        const box = document.createElement("div");
+        box.className = "bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-2";
+        const filesHtml = g.files.map((f) => `<li class="text-xs text-slate-300 font-mono truncate">${f["file_path"]}</li>`).join("");
+        box.innerHTML = `
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-mono text-amber-300 truncate">SHA-256: ${g.sha256}</span>
+            <span class="text-xs font-semibold px-2 py-0.5 rounded bg-amber-500/20 text-amber-300">${g.count} cópias</span>
+          </div>
+          <ul class="list-disc list-inside space-y-1">${filesHtml}</ul>
+        `;
+        container.appendChild(box);
+      });
+    }
+
+    async function handleSetup2FA() {
+      const res = await apiFetch("/auth/2fa/setup", { method: "POST" });
+      const data = await res.json();
+      if (!res.ok) {
+        showAlert(data.detail || "Erro ao iniciar configuração 2FA.");
+        return;
+      }
+      document.getElementById("twofa-secret").textContent = data.secret;
+      if (data.qr_code) {
+        document.getElementById("twofa-qr-img").src = data.qr_code.startsWith("data:")
+          ? data.qr_code
+          : `data:image/png;base64,${data.qr_code}`;
+      }
+      document.getElementById("twofa-setup-area").classList.remove("hidden");
+    }
+
+    async function handleVerify2FA(event) {
+      event.preventDefault();
+      const code = document.getElementById("verify-2fa-code").value.trim();
+      const res = await apiFetch("/auth/2fa/verify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        showAlert("2FA ativado com sucesso!", "success");
+        document.getElementById("twofa-setup-area").classList.add("hidden");
+        await initDashboard();
+        switchPanel("security");
+      } else {
+        showAlert(data.detail || "Código 2FA inválido.");
+      }
+    }
+
+    async function loadAuditLogs() {
+      const res = await apiFetch("/users/audit-logs");
+      const tbody = document.getElementById("audit-tbody");
+      tbody.innerHTML = "";
+      if (!res.ok) return;
+      const logs = await res.json();
+      logs.forEach((log) => {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td class="py-2 pr-3 whitespace-nowrap">${log.created_at || "-"}</td>
+          <td class="py-2 pr-3 font-semibold text-indigo-300">${log.event || log.action || "-"}</td>
+          <td class="py-2 pr-3">${log.user_id ?? "-"}</td>
+          <td class="py-2 pr-3 font-mono">${log.ip_address || "-"}</td>
+          <td class="py-2 text-slate-400">${log.details || "-"}</td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    document.addEventListener("DOMContentLoaded", () => {
+      document.getElementById("tab-login").addEventListener("click", () => switchAuthTab("login"));
+      document.getElementById("tab-register").addEventListener("click", () => switchAuthTab("register"));
+      document.getElementById("form-login").addEventListener("submit", handleLogin);
+      document.getElementById("form-register").addEventListener("submit", handleRegister);
+      document.getElementById("btn-logout").addEventListener("click", handleLogout);
+
+      document.getElementById("nav-search").addEventListener("click", () => switchPanel("search"));
+      document.getElementById("nav-duplicates").addEventListener("click", () => switchPanel("duplicates"));
+      document.getElementById("nav-security").addEventListener("click", () => switchPanel("security"));
+      document.getElementById("nav-audit").addEventListener("click", () => switchPanel("audit"));
+
+      document.getElementById("form-scan").addEventListener("submit", handleScan);
+      document.getElementById("form-search").addEventListener("submit", loadSearch);
+      document.getElementById("btn-refresh-dups").addEventListener("click", loadDuplicates);
+      document.getElementById("btn-setup-2fa").addEventListener("click", handleSetup2FA);
+      document.getElementById("form-verify-2fa").addEventListener("submit", handleVerify2FA);
+      document.getElementById("btn-refresh-audit").addEventListener("click", loadAuditLogs);
+
+      initDashboard();
+    });
+  </script>
 </body>
 </html>
